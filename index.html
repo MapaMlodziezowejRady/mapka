@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Interaktywna Mapa Punktów Wolontariatu – Polska</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background-color: #fff;
+}
+
+#map {
+  width: 80%;
+  height: 600px;
+  margin: 20px auto;
+  border: 2px solid #ccc;
+  border-radius: 10px;
+}
+
+#search {
+  margin: 10px;
+  padding: 6px;
+  width: 320px;
+}
+
+#results {
+  list-style: none;
+  padding: 0;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.result-item {
+  cursor: pointer;
+  padding: 6px;
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #ddd;
+}
+
+.result-item:hover {
+  background-color: #e9ecef;
+}
+
+.leaflet-popup-content-wrapper {
+  max-width: 500px;     /* szerokość popupa */
+}
+
+.leaflet-popup-content {
+  width: 480px;         /* realna szerokość treści */
+  white-space: normal; /* zawijanie tekstu */
+  line-height: 1.5;
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+h1 {
+  letter-spacing: 0.3px;
+}
+h2 {
+  letter-spacing: 0.3px;
+}
+h3 {
+  letter-spacing: 0.3px;
+}
+#logo {
+  position: fixed;
+  bottom: 15px;   /* ⬅ DÓŁ */
+  right: 15px;    /* ⬅ PRAWO */
+  height: 100px;
+  z-index: 1000;
+  background: white;
+  padding: 8px;
+  border-radius: 10px;
+}
+/* ===== LOGOWANIE – WYŚRODKOWANE ===== */
+#loginBox {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  width: 380px;
+  padding: 30px;
+
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+
+  text-align: center;
+}
+
+#loginBox h2 {
+  margin-bottom: 10px;
+  font-size: 24px;
+}
+
+#loginBox p {
+  margin-bottom: 20px;
+  color: #555;
+}
+
+#loginBox input {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+
+  box-sizing: border-box;   
+
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  outline: none;
+  text-align: center;
+}
+
+#loginBox input:focus {
+  border-color: #007bff;
+}
+
+#loginBox button {
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px;
+
+  font-size: 16px;
+  font-weight: bold;
+
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+
+  background: #007bff;
+  color: white;
+}
+
+#loginBox button:hover {
+  background: #0056b3;
+}
+
+#loginError {
+  margin-top: 12px;
+  color: red;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== LOGIN (JEDYNE CO WIDAĆ NA START) ===== -->
+<div id="loginBox" style="
+  max-width:360px;
+  margin:120px auto;
+  padding:20px;
+  border:1px solid #ccc;
+  border-radius:12px;
+  background:#f9f9f9;
+">
+  <h2>Zaloguj się</h2>
+  <p>Podaj zaufany adres e-mail:</p>
+
+  <input
+    type="email"
+    id="emailInput"
+    placeholder="email@example.com"
+    style="width:100%; padding:8px;"
+  >
+
+  <button
+    onclick="checkEmail()"
+    style="margin-top:12px; padding:8px 16px;"
+  >
+    Wejdź
+  </button>
+
+  <p id="loginError" style="color:red; margin-top:10px;"></p>
+</div>
+
+<!-- ===== CAŁA RESZTA STRONY (UKRYTA) ===== -->
+<div id="app" style="display:none;">
+
+  <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ63v3TeKiwAx0aeOIjpXYgVVsnKDyV8bD1tA&s" id="logo">
+
+  <h1>Projekt Rady Młodzieżowej przy Parlamentarnym Zespole ds. Młodzieży</h1>
+  <h2>Interaktywna Mapa Wizytówek Radnych</h2>
+
+  <input
+    type="text"
+    id="search"
+    placeholder="Szukaj: nazwa, miasto lub województwo"
+    oninput="searchPoints()"
+    autocomplete="off"
+  />
+
+  <ul id="results"></ul>
+
+  <div id="map"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+// ================= LOGOWANIE =================
+const allowedEmails = [
+  "kamilawnuk64@icloud.com",
+  "jakub.flisek@mswm.pl",
+"igorklimiuk2008@gmail.com",
+"rembiaszkuba@gmail.com",
+"kuba.siwy32@gmail.com",
+"jan.augustyniak09@gmail.com",
+"jk.jan.kozlowski@gmail.com",
+"gutrantt@gmail.com",
+"pawelecm@onet.eu",
+"ryzekmaksymilian@gmail.com",
+"matibylewski@icloud.com",
+"Michal.Olesinski@proton.me",
+"msochalski11@gmail.com",
+"mikosoltysik@gmail.com",
+"bartosz.sijko@outlook.com",
+"w.dudar@wp.pl",
+"kaczmarczykmaciej007@gmail.com",
+"olek99hs@gmail.com",
+"maja.porzycka1502@gmail.com",
+"alicja.bazan2003@gmail.com",
+"antekbaczynski@gmail.com",
+"jakubosia150@gmail.com",
+"jkustra2006@o2.pl",
+"konradzacharski1@gmail.com",
+"lojewskinikodem@gmail.com",
+"lagodzki.patryk@gmail.com",
+"pawel.timoszyk@protonmail.com",
+"tomaszustak09@gmail.com",
+"kozacompo.19@gmail.com",
+"zuzanna.rov@gmail.com",
+"zuzanna@wyderkiewicz.pl",
+"krzysztof.malinowski100@wp.pl",
+"piotr@fajkis.edu.pl",
+"andzelika.cibor@wp.pl",
+"vladtsiurpita@icloud.com",
+"zuza.rozyc@icloud.com",
+"melazetka@gmail.com",
+"filip.klisz@gmail.com",
+"jakubkjkasprzyk@gmail.com",
+"jan.beczkowski@slo5.edu.pl",
+"jonaszkadziolka@gmail.com",
+"konratjanowicz@gmail.com",
+"krzysztof.pawel.zalesny@gmail.com",
+"maciej.glaszcz@gmail.com",
+"maksymilian.nowaczyk@interia.pl",
+"marysiazaborska22@gmail.com",
+"lazowski2017@wp.pl",
+"d3xus213213321321@gmail.com",
+"wdrab@poczta.fm",
+"wiktoriavanessa.2007@gmail.com",
+"Robert.sokolowski@icloud.com",
+"kamil.prusak.kp@gmail.com",
+"ukraineukraineukraine22@gmail.com",
+"aleksanderpiotrowiczvp@gmail.com",
+"filip.cylinski@gmail.com",
+"grzegorz.chodkowski.kg@gmail.com",
+"kubaszalacki@gmail.com",
+"karolchomentowski@gmail.com",
+"mateusz2calkowski@gmail.com",
+"mateuszgwiazda05@outlook.com",
+"matibiznes007@gmail.com",
+"michal.adamogaza@gmail.com",
+"kusmierskipati@gmail.com",
+"perdo.cwiklinski@umww.pl",
+"w.podolski5@wp.pl",
+"jakubhosaniak@gmail.com",
+"martynagapinska25@gmail.com",
+"martynaja0811@gmail.com",
+"mariusz.dabrowski2020@gmail.com",
+"olek.grasiak@gmail.com",
+"mizgalskibartosz@gmail.com",
+"dawidwesolowskipraca@op.pl",
+"filipkreft7@gmail.com",
+"hanbrecz@gmail.com",
+"jasko.slupczynski@gmail.com",
+"janszczepaniuk@op.pl",
+"bednarski.kacper1808@gmail.com",
+"kacper.konczewski1@gmail.com",
+"kornaga.mateusz@wp.pl",
+"oliwia.miskow@wp.pl",
+"tomaszkumor09@gmail.com",
+"zofiaswiderek@gazeta.pl",
+"grzybupoland@outlook.com",
+"bakoskyy003@gmail.com",
+"gdula459@gmail.com",
+"nowakaleksander2003@gmail.com",
+"brunoolejnikkontakt@gmail.com",
+"dominikklasa2008@gmail.com",
+"igorkarpiej@gmail.com",
+"igo2006tv@gmail.com",
+"krisek51@gmail.com",
+"madziakoz.wolontariat@gmail.com",
+"tylikowski.mar@gmail.com",
+"kasprzakp67@gmail.com",
+"fajnyszymon97@gmail.com",
+"rpi.pliszka@gmail.com",
+"a.gerlicki@gmail.com",
+"kamilmencl@gmail.com",
+"sz.jaworski@int.pl",
+"anna.popiel.f@gmail.com",
+"borys.juszkiewicz@gmail.com",
+"kubaczajkakfc@gmail.com",
+"jakub.patrowicz@op.pl",
+"jakub.lukasz.winiarek@gmail.com",
+"karol.tr0211@gmail.com",
+"lenaweronikagrabska@gmail.com",
+"maciej0krzysztof@gmail.com",
+"marceli.rusin@gmail.com",
+"olivski.1235@wp.pl",
+"domachowskioliwier@gmail.com",
+"oliwierstaniszewski@icloud.com",
+"eminowakowskaaa@gmail.com",
+"pskrypko@mickiewicz3.onmicrosoft.com",
+"kwasiborskapaulina3@gmail.com",
+"sppasteczka@gmail.com",
+"twarejko@gmail.com",
+"mateusz200604@gmail.com",
+"kstrzelec.edu@gmail.com",
+"eryklesz23@gmail.com",
+"filipex04@gmail.com",
+"justynajendrzejek@gmail.com",
+"kacper.roszak.kont@gmail.com",
+"marta.j.szulc@gmail.com",
+"mateusz.brzo.03@wp.pl",
+"sergiejko09@gmail.com",
+"weronduda@gmail.com",
+"zofiagil772@gmail.com",
+"zzuzialub@gmail.com",
+"kaa.hannah0@gmail.com",
+"wojciechsoficjalne@gmail.com",
+"hjablonska2009@gmail.com",
+"sergio.goral@gmail.com",
+"czekolada6000@gmail.com",
+"skopinskabarbara2008@gmail.com",
+"Daniel.bulanda@wp.pl",
+"emilia.lesiak@poczta.onet.pl",
+"jankrzyw123@gmail.com",
+"juliawierzgala@gmail.com",
+"itakwlasnie914@gmail.com",
+"magdalena.burek@mlodalewica.pl",
+"musiolmarta@vp.pl",
+"patryk.czaplewski73@gmail.com",
+"wera.bogucka1@gmail.com",
+"wiktorkolakowski36@gmail.com",
+"zosia.wartacz@gmail.com",
+"mkostrzenski.mrdpp@gmail.com",
+"pati.lamparska@o2.pl",
+"geowilk07@gmail.com",
+"kb.bekieszczuk@gmail.com",
+"hachlowski.lukasz@gmail.com",
+"wozniakmalwina1@gmail.com",
+"m.mochocki133@gmail.com",
+"matisky123@wp.pl",
+"nikodem.ciomcia@gmail.com",
+"sergiuszgodlewski@gmail.com",
+"kacpermorycnn@gmail.com",
+"adrianna.weronika.czechowska@gmail.com",
+"julita.bujak@vp.pl",
+"makg.pacz@gmail.com",
+"ada.korn8@gmail.com",
+"aleksandramarczuk.kontakt@gmail.com",
+"malinowska.ameliaa@gmail.com",
+"morawik.bartlomiej@gmail.com",
+"surdykbartek@gmail.com",
+"danielsuszka@wp.pl",
+"hubert06.szy@wp.pl",
+"itokarsky7@gmail.com",
+"gardeckikamil2@gmail.com",
+"pawelgrabowicz0@gmail.com",
+"piotrkrzeszkiewicz3@gmail.com",
+"kawkaodkawki@gmail.com",
+"krzysiek.dudziak07@gmail.com",
+"adamkowalczyk7c@gmail.com",
+"antoniherold@wp.pl",
+"bartek.lenart@op.pl",
+"bartekrz.presonal@gmail.com",
+"kamilpielak20@gmail.com",
+"krzysztofgrabowski0711@gmail.com",
+"nikodemoparowski04@gmail.com",
+"katarzyna.chrzastek63@gmail.com",
+"katarzynakuzanska@gmail.com",
+"kulajakub01@gmail.com",
+"szymonrokicki7@gmail.com",
+"keira.goes.abroad@gmail.com",
+"kingamarosek@wp.pl",
+"wyligalaa@gmail.com",
+"borys9021@gmail.com",
+"julianiesyn.jn@gmail.com",
+"katarzynawojtiuk06@gmail.com",
+"kingasubda@gmail.com",
+"majeczkacygan@gmail.com",
+"maria.jackiewicz222@gmail.com",
+"mariawozniakowska06@gmail.com",
+"martynaj061006@gmail.com",
+"mateusz.mironiak@gmail.com",
+"martyna0610@onet.pl",
+"mela.stanisz@gmail.com",
+"nawrotoliwka@gmail.com",
+"paulina.basinska7@gmail.com",
+"pola.szajkowska@gmail.com",
+"tomaszwnek282@gmail.com",
+"wiktor.pysz@icloud.com",
+"swieckiignacy@gmail.com",
+"bkkrygier2008@wp.pl",
+"julialidiakoziol@gmail.com",
+"dominikstarzycki8@gmail.com",
+"szymonspyra2@gmail.com",
+"alexanderbohatkiewicz@gmail.com",
+"julian.grad123@gmail.com",
+"alicjajanek77@gmail.com",
+"segietaantoni@gmail.com",
+"armandomalesza@wp.pl",
+"bartoszbieganski3112@gmail.com",
+"prokopgabi104@gmail.com",
+"katarzyna.stalmach7@gmail.com",
+"cywinskikrzysztof4@gmail.com",
+"teresamedlakowska@gmail.com",
+"xmartawoznia@gmail.com",
+"p.staniakmrmr@gmail.com",
+"remishaber@gmail.com",
+"kalkowski01@gmail.com",
+"ivokowal3@gmail.com",
+"hania.michon@gmail.com",
+"dawidlud@gmail.com",
+"kuba.kuster@interia.pl",
+"kacpermakarski99@gmail.com",
+"gabi.stawowska@gmail.com",
+"7kaesik@gmail.com",
+"wwalterbach@o2.pl",
+"Pawel_bacior@wp.pl",
+"kamilawnuk64@icloud.com",
+"szelagowskitymon@gmail.com",
+"alicjamaz@icloud.com",
+"filipantonkiewicz070@gmail.com",
+"gg289622@gmail.com",
+"kurylowiczhana@gmail.com",
+"jbmalek.batory@gmail.com",
+"juliawasilewska.kontakt@gmail.com",
+"kmasternak2109@gmail.com",
+"m.geratowski@wp.pl",
+"tywonek.maja1@gmail.com",
+"pochopienmateusz@outlook.com",
+"kucharska.livia@gmail.com",
+"oliwia.liczewska@gmail.com",
+"stanislaw042006@gmail.com",
+"wiktorignpawlikowski@gmail.com",
+"m.kozikowski13@gmail.com",
+"krystian.bulanda00@gmail.com",
+"zofia.renowicka@gmail.com",
+"maja.anna.dykowska@gmail.com",
+"zuziaczuprynska2007@outlook.com",
+"kajetan.ruszkowski@gmail.com",
+"natanekchwalewski@gmail.com",
+"ofolborska3@gmail.com",
+"jas.kozak08@gmail.com",
+"pieniazekjan3@gmail.com",
+"n.maja@interia.pl",
+"dmochowskijuliusz@gmail.com",
+"kmiecik.patryk13@gmail.com",
+"wzalewski52@gmail.com",
+"jakub.retyk@gmail.com",
+"karol.turkiewicz@interia.pl",
+"kacper.wiacek.01@gmail.com",
+"wudarczyk.elina@gmail.com",
+"lilliana.bialek@gmail.com"
+];
+
+function checkEmail() {
+  const email = document.getElementById("emailInput").value.toLowerCase();
+  const error = document.getElementById("loginError");
+
+  if (allowedEmails.includes(email)) {
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    setTimeout(() => {
+      map.invalidateSize();
+      map.setView([52.1, 19.4], 6);
+    }, 300);
+  } else {
+    error.textContent = "Brak dostępu";
+  }
+}
+// ================= MAPA =================
+const map = L.map('map', {
+  center: [52.1, 19.4],
+  zoom: 6,
+  maxBounds: [[49, 14], [55.5, 24.5]],
+  maxBoundsViscosity: 1.0
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// ================= WOJEWÓDZTWA =================
+fetch('https://raw.githubusercontent.com/ppatrzyk/polska-geojson/master/wojewodztwa/wojewodztwa-medium.geojson')
+.then(res => res.json())
+.then(data => {
+  L.geoJSON(data, {
+    style: {
+      color: '#444',
+      weight: 1,
+      fillOpacity: 0
+    }
+  }).addTo(map);
+});
+
+// ================= KOLORY WOJEWÓDZTW =================
+const wojColors = {
+  dolnośląskie: "#911eb4",
+  kujawsko_pomorskie: "#42d4f4",
+  lubelskie: "#f032e6",
+  lubuskie: "#3cb44b",
+  łódzkie: "#46f0f0",
+  małopolskie: "#3cb44b",
+  mazowieckie: "#e6194b",
+  opolskie: "#bfef45",
+  podkarpackie: "#964b00",
+  podlaskie: "#469990",
+  pomorskie: "#f58231",
+  śląskie: "#ffe117",
+  świętokrzyskie: "#fabed4",
+  warmińsko_mazurskie: "#4363d8",
+  wielkopolskie: "#4363d8",
+  zachodniopomorskie: "#fabebe"
+};
+
+// ================= IKONA =================
+function createPinIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `
+      <svg width="32" height="32" viewBox="0 0 24 24">
+        <path d="M12 2C8 2 5 5.4 5 9.5C5 14.75 12 22 12 22C12 22 19 14.75 19 9.5C19 5.4 16 2 12 2Z"
+          fill="${color}" stroke="black" stroke-width="1"/>
+        <circle cx="12" cy="10" r="3" fill="white"/>
+      </svg>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+popupAnchor: [0, -36]
+  });
+}
+
+
+const points = [
+{
+  lat: 51.8667,
+  lon: 20.8676,
+  name: "Kamila Wnuk",
+  city: "Grójec",
+  wojewodztwo: "mazowieckie",
+  description: "Koordynatorka ds. Integracji i organizacji posiedzeń w Radzie Młodzieżowej",
+ email: "kamilawnuk64@icloud.com",
+ facebook: "https://www.facebook.com/kamila.wnuk.96"
+},
+{
+  lat: 50.4246,
+  lon: 18.1249,
+  name: "Bartek Kałużny",
+  city: "Zdzieszowice",
+  wojewodztwo: "opolskie",
+  description: "",
+ email: "bkaluzny20@gmail.com",
+ facebook: "https://www.facebook.com/bartekkaluznyyy"
+},
+{
+  lat: 51.1079,
+  lon: 17.0385,
+  name: "Daria Wiechno",
+  city: "Wrocław",
+  wojewodztwo: "dolnośląskie",
+  description: "",
+ email: "daria.wiechno@gmail.com",
+ facebook: "https://www.facebook.com/daria.wiechno"
+},
+{
+  lat: 52.2100,
+  lon: 21.0122,
+  name: "Tymon Szelągowski",
+  city: "Warszawa",
+  wojewodztwo: "mazowieckie",
+  description: "",
+ email: "szelagowskitymon@gmail.com",
+ facebook: "https://www.facebook.com/klara.uchanska2007"
+},
+{
+  lat: 52.2297,
+  lon: 21.0122,
+  name: "Klara Uchańska",
+  city: "Warszawa",
+  wojewodztwo: "mazowieckie",
+  description: "",
+ email: "klarauchanska6@gmail.com",
+ facebook: "https://www.facebook.com/klara.uchanska2007"
+},
+{
+  lat: 51.7592,
+  lon: 19.456,
+  name: "Martyna Jakubowska",
+  city: "Łódź",
+  wojewodztwo: "łódzkie",
+  description: "",
+ email: "martyna0610@onet.pl/martynaj061006@gmail.com",
+ facebook: "https://www.facebook.com/share/YkqMYQ29ZcB8B2NY/"
+},
+{
+  lat: 51.3755,
+  lon: 20.018,
+  name: "Igor Tokarski",
+  city: "Opoczno",
+  wojewodztwo: "łódzkie",
+  description: "",
+ email: "itokarsky7@gmail.com",
+ facebook: "https://www.facebook.com/profile.php?id=100017195795632"
+},
+{
+  lat: 54.262,
+  lon: 18.636,
+  name: "Kacper Hajduk",
+  city: "Pruszcz Gdański",
+  wojewodztwo: "pomorskie",
+  description: "",
+ email: "khajduk.kontakt@gmail.com",
+ facebook: "https://www.facebook.com/profile.php?id=100017156102526"
+},
+{
+  lat: 52.2400,
+  lon: 21.0122,
+  name: "Jan Grzybowski",
+  city: "Warszawa",
+  wojewodztwo: "mazowieckie",
+  description: "",
+ email: "grzybupoland@outlook.com",
+ facebook: "https://www.facebook.com/profile.php?id=100086231854160"
+},
+{
+  lat: 51.8640,
+  lon: 20.8676,
+  name: "Szymon Kałkowski",
+  city: "Grójec",
+  wojewodztwo: "mazowieckie",
+  description: "",
+ email: "kalkowski01@gmail.com",
+ facebook: "https://www.facebook.com/kalkowskiszymon"
+},
+{
+  lat: 52.3297,
+  lon: 21.0122,
+  name: "Jakub Retyk",
+  city: "Warszawa",
+  wojewodztwo: "mazowieckie",
+  description: "",
+ email: "jakub.retyk@gmail.com",
+ facebook: ""
+},
+{
+  lat: 52.3556,
+  lon: 16.5196,
+  name: "Piotr Krzeszkiewicz",
+  city: "Buk",
+  wojewodztwo: "wielkopolskie",
+  description: "",
+ email: "piotrkrzeszkiewicz3@gmail.com",
+ facebook: "https://www.facebook.com/piotr.krzeszkiewicz/"
+},
+{
+  lat: 53.7069,
+  lon: 19.3454,
+  name: "Błażej Brozdowski",
+  city: "Mikołajki",
+  wojewodztwo: "warmińsko_mazurskie",
+  description: "",
+ email: "brozdowskiblazej2006@gmail.com",
+ facebook: "https://www.facebook.com/profile.php?id=100045641201048"
+},
+{
+  lat: 51.1079,
+  lon: 17.0385,
+  name: "Julia Jabłońska",
+  city: "Wrocław",
+  wojewodztwo: "dolnośląskie",
+  description: "",
+ email: "Jablonskajulia929@gmail.com",
+ facebook: "https://www.facebook.com/julia.jablonka.14"
+},
+{
+  lat: 50.3249,
+  lon: 18.9327,
+  name: "Filip Hornik",
+  city: "Chorzów",
+  wojewodztwo: "śląskie",
+  description: "",
+ email: "hornikfilip6@gmail.com",
+ facebook: "https://m.facebook.com/filip.hornik.355"
+},
+{
+  lat: 53.0097,
+  lon: 18.2214,
+  name: "Gracjan Szuwała",
+  city: "Solec Kujawski ",
+  wojewodztwo: "kujawsko_pomorskie",
+  description: "",
+ email: "gracekszu2003@gmail.com",
+ facebook: "https://www.facebook.com/gracekszu/"
+}
+
+
+
+
+
+
+];
+
+// ================= MARKERY =================
+const markers = [];
+
+points.forEach(p => {
+  const color = wojColors[p.wojewodztwo] || "#000";
+
+  const marker = L.marker([p.lat, p.lon], {
+    icon: createPinIcon(color)
+  }).addTo(map);
+
+  marker.on("click", () => {
+    map.flyTo(marker.getLatLng(), 14, { duration: 2.5 });
+  });
+
+marker.bindPopup(`
+<div style="
+max-width:360px;
+font-size:13px;
+line-height:1.4;
+text-align:left;
+">
+<h3 style="margin:0 0 6px 0; font-size:15px;">
+${p.name}
+</h3>
+
+
+<b>${p.city}</b> – ${p.wojewodztwo}
+
+
+<div style="margin-top:4px; font-style:italic; color:#555;">
+${p.description}
+</div>
+
+
+<div style="margin-top:4px;">
+📧 <a href="mailto:${p.email}">${p.email}</a>
+${p.facebook ? `<br>👨🏻‍💻 <a href="${p.facebook}" target="_blank">Facebook</a>` : ""}
+</div>
+</div>
+`, { maxWidth: 380 });
+
+  // ⬇⬇⬇ TO JEST KLUCZ
+  markers.push({
+    marker,
+    text: `${p.name} ${p.city} ${p.wojewodztwo}`.toLowerCase()
+  });
+});
+// ================= WYSZUKIWANIE =================
+function searchPoints() {
+  const input = document.getElementById("search").value.toLowerCase();
+  const results = document.getElementById("results");
+  results.innerHTML = "";
+
+  markers.forEach(({ marker, text }) => {
+    if (text.includes(input)) {
+      map.addLayer(marker);
+
+      const li = document.createElement("li");
+      li.className = "result-item";
+      li.textContent = marker.getPopup().getContent().replace(/<[^>]*>/g, "");
+      li.onclick = () => {
+        map.flyTo(marker.getLatLng(), 13);
+        marker.openPopup();
+      };
+      results.appendChild(li);
+    } else {
+      map.removeLayer(marker);
+    }
+  });
+
+  if (input === "") {
+    markers.forEach(({ marker }) => map.addLayer(marker));
+    results.innerHTML = "";
+  }
+}
+map.attributionControl.remove();
+</script>
+
+</body>
+</html>
